@@ -41,6 +41,7 @@ main :: () {
 	imGuiContext := CreateContext();
 	
 	imGuiIO := GetIO();
+	imGuiIO.ConfigFlags_ |= .DockingEnable;
 
 	imGuiStyle := GetStyle();
 	StyleColorsDark();
@@ -49,7 +50,7 @@ main :: () {
 	imGuiStyle.GrabRounding = 3.0;
 
 	ImGui_ImplGlfw_Init(app.Window, true);
-	
+
 	defer DestroyContext(imGuiContext);
 	defer ImGui_ImplGlfw_Shutdown();
 	
@@ -111,6 +112,8 @@ main :: () {
 
 		ImGui_ImplGlfw_NewFrame(app.Window);
 		NewFrame();
+
+		DockSpaceOverViewport(0, GetMainViewport(), .PassthruCentralNode);
 
 		ShowDemoWindow();
 	
@@ -245,7 +248,6 @@ _FramebufferCallback :: (window: *GLFWwindow, width: s32, height: s32) #c_call
 	app.Width = xx width;
 	app.Height = xx height;
 }
-
 
 App :: struct 
 {

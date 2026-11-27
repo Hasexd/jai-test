@@ -1,5 +1,6 @@
 
 // Dear ImGui backend for GLFW + OpenGL 3.3+ (core profile) - based on imgui_sdl_gl.jai.
+// Updated for the new Dear ImGui (docking, 1.92+) API: key events, PlatformIO clipboard, TexRef, RGBA32 font atlas.
 //
 // Usage (same shape as imgui_test.jai):
 //     #load "imgui_glfw_gl.jai";          // GLFW must already be imported in your program
@@ -120,7 +121,7 @@ ImGui_ImplGlfw_RenderDrawLists :: (draw_data: *ImGui.ImDrawData) {
 
     // Render command lists
     for n: 0..draw_data.CmdListsCount-1 {
-        cmd_list := draw_data.CmdLists[n];
+        cmd_list := draw_data.CmdLists.Data[n];
         idx_buffer_offset : *ImGui.ImDrawIdx;
 
         glBindBuffer(GL_ARRAY_BUFFER, g_VboHandle);
@@ -135,7 +136,7 @@ ImGui_ImplGlfw_RenderDrawLists :: (draw_data: *ImGui.ImDrawData) {
                 pcmd.UserCallback(cmd_list, pcmd);
             }
             else {
-                glBindTexture(GL_TEXTURE_2D, xx pcmd.TextureId);
+                glBindTexture(GL_TEXTURE_2D, xx pcmd.TexRef._TexID);
                 glScissor(xx pcmd.ClipRect.x, xx (fb_height - pcmd.ClipRect.w), xx (pcmd.ClipRect.z - pcmd.ClipRect.x), xx (pcmd.ClipRect.w - pcmd.ClipRect.y));
 
                 glDrawElements(GL_TRIANGLES, pcmd.ElemCount, GL_UNSIGNED_SHORT, idx_buffer_offset);
@@ -163,12 +164,13 @@ ImGui_ImplGlfw_RenderDrawLists :: (draw_data: *ImGui.ImDrawData) {
     glScissor(last_scissor_box[0], last_scissor_box[1], xx last_scissor_box[2], xx last_scissor_box[3]);
 }
 
-ImGui_ImplGlfw_GetClipboardText :: (data: *void) -> *u8 #c_call {
-    return xx glfwGetClipboardString(xx data);
+// Clipboard callbacks live in ImGuiPlatformIO now and receive the ImGui context (not user data).
+ImGui_ImplGlfw_GetClipboardText :: (ctx: *ImGui.ImGuiContext) -> *u8 #c_call {
+    return xx glfwGetClipboardString(g_Window);
 }
 
-ImGui_ImplGlfw_SetClipboardText :: (data: *void, text: *u8) #c_call {
-    glfwSetClipboardString(xx data, xx text);
+ImGui_ImplGlfw_SetClipboardText :: (ctx: *ImGui.ImGuiContext, text: *u8) #c_call {
+    glfwSetClipboardString(g_Window, xx text);
 }
 
 // GLFW callbacks. ImGui_ImplGlfw_Init installs them (and chains to the callbacks you had before),
@@ -185,21 +187,48 @@ ImGui_ImplGlfw_ScrollCallback :: (window: *GLFWwindow, xoffset: float64, yoffset
     g_MouseWheel += cast(float) yoffset;
 }
 
+// GLFW key -> ImGui key. Extend this when you need more keys (digits, F-keys, keypad...).
+// Check the exact member names of the "Key" enum in the generated windows.jai.
+ImGui_ImplGlfw_KeyToImGuiKey :: (key: s32) -> ImGui.Key #c_call {
+    if key == {
+        case GLFW_KEY_TAB;        return .Tab;
+        case GLFW_KEY_LEFT;       return .LeftArrow;
+        case GLFW_KEY_RIGHT;      return .RightArrow;
+        case GLFW_KEY_UP;         return .UpArrow;
+        case GLFW_KEY_DOWN;       return .DownArrow;
+        case GLFW_KEY_PAGE_UP;    return .PageUp;
+        case GLFW_KEY_PAGE_DOWN;  return .PageDown;
+        case GLFW_KEY_HOME;       return .Home;
+        case GLFW_KEY_END;        return .End;
+        case GLFW_KEY_DELETE;     return .Delete;
+        case GLFW_KEY_BACKSPACE;  return .Backspace;
+        case GLFW_KEY_ENTER;      return .Enter;
+        case GLFW_KEY_ESCAPE;     return .Escape;
+        case GLFW_KEY_A;          return .A;
+        case GLFW_KEY_C;          return .C;
+        case GLFW_KEY_V;          return .V;
+        case GLFW_KEY_X;          return .X;
+        case GLFW_KEY_Y;          return .Y;
+        case GLFW_KEY_Z;          return .Z;
+    }
+    return .None;
+}
+
 ImGui_ImplGlfw_KeyCallback :: (window: *GLFWwindow, key: s32, scancode: s32, action: s32, mods: s32) #c_call {
     if g_PrevKeyCallback g_PrevKeyCallback(window, key, scancode, action, mods);
 
+    if action != GLFW_PRESS && action != GLFW_RELEASE return; // key repeat is handled by ImGui itself
+
     io := ImGui.GetIO();
 
-    if key >= 0 && key < io.KeysDown.count {
-        if action == GLFW_PRESS   io.KeysDown[key] = true;
-        if action == GLFW_RELEASE io.KeysDown[key] = false;
-    }
+    // Modifiers
+    io.AddKeyEvent(io, .Mod_Ctrl,  (mods & GLFW_MOD_CONTROL) != 0);
+    io.AddKeyEvent(io, .Mod_Shift, (mods & GLFW_MOD_SHIFT)   != 0);
+    io.AddKeyEvent(io, .Mod_Alt,   (mods & GLFW_MOD_ALT)     != 0);
+    io.AddKeyEvent(io, .Mod_Super, (mods & GLFW_MOD_SUPER)   != 0);
 
-    // Modifiers are not reliable across the window boundary, so derive them from the key state.
-    io.KeyCtrl  = io.KeysDown[GLFW_KEY_LEFT_CONTROL] || io.KeysDown[GLFW_KEY_RIGHT_CONTROL];
-    io.KeyShift = io.KeysDown[GLFW_KEY_LEFT_SHIFT]   || io.KeysDown[GLFW_KEY_RIGHT_SHIFT];
-    io.KeyAlt   = io.KeysDown[GLFW_KEY_LEFT_ALT]     || io.KeysDown[GLFW_KEY_RIGHT_ALT];
-    io.KeySuper = io.KeysDown[GLFW_KEY_LEFT_SUPER]   || io.KeysDown[GLFW_KEY_RIGHT_SUPER];
+    imgui_key := ImGui_ImplGlfw_KeyToImGuiKey(key);
+    if imgui_key != .None  io.AddKeyEvent(io, imgui_key, action == GLFW_PRESS);
 }
 
 ImGui_ImplGlfw_CharCallback :: (window: *GLFWwindow, c: u32) #c_call {
@@ -231,12 +260,12 @@ ImGui_ImplGlfw_CharCallback :: (window: *GLFWwindow, c: u32) #c_call {
 }
 
 ImGui_ImplGlfw_CreateFontsTexture :: () -> bool {
-    // Build texture atlas
+    // Build texture atlas (RGBA32: the format the new ImGui atlas uses by default)
     io := ImGui.GetIO();
     pixels: *u8;
     width, height: s32;
     bpp: s32;
-    io.Fonts.GetTexDataAsAlpha8(io.Fonts, *pixels, *width, *height, *bpp);
+    io.Fonts.GetTexDataAsRGBA32(io.Fonts, *pixels, *width, *height, *bpp);
 
     // Upload texture to graphics system
     last_texture: GLuint;
@@ -246,11 +275,11 @@ ImGui_ImplGlfw_CreateFontsTexture :: () -> bool {
     glBindTexture(GL_TEXTURE_2D, g_FontTexture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // single channel rows are not 4-byte aligned in general
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, xx width, xx height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, xx width, xx height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
 
     // Store our identifier
-    io.Fonts.TexID = xx g_FontTexture;
+    io.Fonts.TexRef._TexID = xx g_FontTexture;
 
     // Restore state
     glBindTexture(GL_TEXTURE_2D, last_texture);
@@ -302,7 +331,7 @@ ImGui_ImplGlfw_CreateDeviceObjects :: () -> bool {
         in vec4 Frag_Color;
         out vec4 Out_Color;
         void main() {
-           Out_Color = Frag_Color * texture( Texture, Frag_UV.st).r;
+           Out_Color = Frag_Color * texture( Texture, Frag_UV.st);
         }
     END
 
@@ -367,7 +396,7 @@ ImGui_ImplGlfw_InvalidateDeviceObjects :: () {
 
     if g_FontTexture {
         glDeleteTextures(1, *g_FontTexture);
-        ImGui.GetIO().Fonts.TexID = null;
+        ImGui.GetIO().Fonts.TexRef._TexID = xx 0;
         g_FontTexture = 0;
     }
 }
@@ -379,30 +408,10 @@ ImGui_ImplGlfw_Init :: (window: *GLFWwindow, install_callbacks := true) -> bool 
     g_Window = window;
     g_Time = 0.0;
 
-    io := ImGui.GetIO();
-    io.KeyMap[ImGui.Key.Tab] = xx GLFW_KEY_TAB;                 // Keyboard mapping. ImGui will use those indices to peek into the io.KeysDown[] array.
-    io.KeyMap[ImGui.Key.LeftArrow] = xx GLFW_KEY_LEFT;
-    io.KeyMap[ImGui.Key.RightArrow] = xx GLFW_KEY_RIGHT;
-    io.KeyMap[ImGui.Key.UpArrow] = xx GLFW_KEY_UP;
-    io.KeyMap[ImGui.Key.DownArrow] = xx GLFW_KEY_DOWN;
-    io.KeyMap[ImGui.Key.PageUp] = xx GLFW_KEY_PAGE_UP;
-    io.KeyMap[ImGui.Key.PageDown] = xx GLFW_KEY_PAGE_DOWN;
-    io.KeyMap[ImGui.Key.Home] = xx GLFW_KEY_HOME;
-    io.KeyMap[ImGui.Key.End] = xx GLFW_KEY_END;
-    io.KeyMap[ImGui.Key.Delete] = xx GLFW_KEY_DELETE;
-    io.KeyMap[ImGui.Key.Backspace] = xx GLFW_KEY_BACKSPACE;
-    io.KeyMap[ImGui.Key.Enter] = xx GLFW_KEY_ENTER;
-    io.KeyMap[ImGui.Key.Escape] = xx GLFW_KEY_ESCAPE;
-    io.KeyMap[ImGui.Key.A] = xx GLFW_KEY_A;
-    io.KeyMap[ImGui.Key.C] = xx GLFW_KEY_C;
-    io.KeyMap[ImGui.Key.V] = xx GLFW_KEY_V;
-    io.KeyMap[ImGui.Key.X] = xx GLFW_KEY_X;
-    io.KeyMap[ImGui.Key.Y] = xx GLFW_KEY_Y;
-    io.KeyMap[ImGui.Key.Z] = xx GLFW_KEY_Z;
-
-    io.SetClipboardTextFn = ImGui_ImplGlfw_SetClipboardText;
-    io.GetClipboardTextFn = ImGui_ImplGlfw_GetClipboardText;
-    io.ClipboardUserData = xx window;
+    // Clipboard (ImGuiPlatformIO in the new API)
+    pio := ImGui.GetPlatformIO();
+    pio.Platform_SetClipboardTextFn = ImGui_ImplGlfw_SetClipboardText;
+    pio.Platform_GetClipboardTextFn = ImGui_ImplGlfw_GetClipboardText;
 
     g_CursorArrow = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);
     g_CursorTextInput = glfwCreateStandardCursor(GLFW_IBEAM_CURSOR);
