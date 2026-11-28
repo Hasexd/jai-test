@@ -7,9 +7,6 @@ Model :: struct
 	_axisX: Vector3 = .{ 1.0, 0.0, 0.0 };
 	_axisY: Vector3 = .{ 0.0, 1.0, 0.0 };
 	_axisZ: Vector3 = .{ 0.0, 0.0, 1.0 };
-
-	_center: Vector3;
-	_scale: float32 = 1.0;
 }
 
 LoadedTexture :: struct
@@ -20,9 +17,6 @@ LoadedTexture :: struct
 
 ModelDraw :: (self: *Model, shader: *Shader)
 {
-	model := MakeScale(Vector3.{ self._scale, self._scale, self._scale }) * MakeTranslation(self._center * -1.0);
-	ShaderSetMat4(shader, "model", model);
-
 	for self._meshes
 		MeshDraw(*it, shader);
 }
@@ -51,8 +45,7 @@ ModelInit :: (self: *Model, fileName: string, flipUVs := false)
 	_ReadAxes(self, scene.mMetaData);
 
 	_ProcessNode(self, scene.mRootNode, scene);
-
-	_FitToView(self);
+	_FitToUnit(self);
 
 	aiReleaseImport(scene);
 
@@ -72,6 +65,38 @@ _ReadAxes :: (self: *Model, meta: *aiMetadata)
 	self._axisX = coord;
 	self._axisY = up;
 	self._axisZ = front;
+}
+
+_FitToUnit :: (self: *Model)
+{
+	lo := Vector3.{  1.0e30,  1.0e30,  1.0e30 };
+	hi := Vector3.{ -1.0e30, -1.0e30, -1.0e30 };
+
+	for mesh: self._meshes
+	{
+		for vertex: mesh.Vertices
+		{
+			p := vertex.Position;
+			lo = Vector3.{ min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z) };
+			hi = Vector3.{ max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z) };
+		}
+	}
+
+	size := hi - lo;
+	largest := max(size.x, max(size.y, size.z));
+	if largest <= 0.0 return;
+
+	center := (lo + hi) * 0.5;
+	scale := 2.0 / largest;
+
+	for *mesh: self._meshes
+	{
+		for *vertex: mesh.Vertices
+			vertex.Position = (vertex.Position - center) * scale;
+
+		glBindBuffer(GL_ARRAY_BUFFER, mesh._vbo);
+		glBufferSubData(GL_ARRAY_BUFFER, 0, mesh.Vertices.count * size_of(Vertex), mesh.Vertices.data);
+	}
 }
 
 _MetaInt :: (meta: *aiMetadata, key: string, fallback: s32) -> s32
@@ -106,31 +131,6 @@ _AxisVector :: (axis: s32, sign: s32) -> Vector3
 _ToSceneAxes :: (self: *Model, v: Vector3) -> Vector3
 {
 	return Vector3.{ dot(self._axisX, v), dot(self._axisY, v), dot(self._axisZ, v) };
-}
-
-_FitToView :: (self: *Model)
-{
-	lo := Vector3.{  1.0e30,  1.0e30,  1.0e30 };
-	hi := Vector3.{ -1.0e30, -1.0e30, -1.0e30 };
-
-	for mesh: self._meshes
-	{
-		for vertex: mesh.Vertices
-		{
-			p := vertex.Position;
-			lo = Vector3.{ min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z) };
-			hi = Vector3.{ max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z) };
-		}
-	}
-
-	// print("Model bounds: min % max %\n", lo, hi); // debug only
-
-	size := hi - lo;
-	largest := max(size.x, max(size.y, size.z));
-	if largest <= 0.0 return;
-
-	self._center = (lo + hi) * 0.5;
-	self._scale = 2.0 / largest;
 }
 
 _ProcessNode :: (self: *Model, node: *aiNode, scene: *aiScene)
@@ -262,3 +262,4 @@ _FileNameOnly :: (path: string) -> string
 #import "Basic";
 #import "Math";
 #import "String";
+#import "GL";

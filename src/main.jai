@@ -80,13 +80,14 @@ main :: () {
 	defaultMaterial := Material.{ Vector3.{ 0.8, 0.8, 0.8 }, Vector3.{ 0.8, 0.8, 0.8 },
 		Vector3.{ 0.2, 0.2, 0.2 }, 32.0 };
 
-	model: Model;
-	ModelInit(*model, "gangster.fbx");
-
 	now := glfwGetTime();
 	last := glfwGetTime();
 	deltaTime: float32 = 0.0;
 	fps: u32 = 0;
+	
+	object: Object;
+	object.transform = Transform.{ Vector3.{0.0, 0.0, 0.0}, Vector3.{0.0, 0.0, 0.0}, Vector3.{1.0, 1.0, 1.0}};
+	ModelInit(*object.model, "gangster.fbx");
 
 	glClearColor(0.0, 0.0, 0.0, 1.0);
 	while !glfwWindowShouldClose(app.Window) 
@@ -126,9 +127,10 @@ main :: () {
 		ShaderSetMat4(*objectShader, "model", Matrix4_Identity);
 		ShaderSetVec3(*objectShader, "viewPos", app.MainCamera.Position);
 		ShaderSetDirLight(*objectShader, *dirLight);
-		
 		ShaderSetMaterial(*objectShader, *defaultMaterial);
-		ModelDraw(*model, *objectShader);
+		
+		ShaderSetMat4(*objectShader, "model", GetModelMatrix(*object.transform));
+		ModelDraw(*object.model, *objectShader);
 
 		ImGui_ImplGlfw_RenderDrawLists(GetDrawData());
 		glfwSwapBuffers(app.Window);
@@ -273,7 +275,9 @@ VP :: struct
 #import, file "Assimp.jai";
 #import, file "Light.jai";
 #import, file "Texture.jai";
+#import, file "Transform.jai";
 #import, file "Model.jai";
+#import, file "Object.jai";
 
 #import, file "../libs/glfw/module.jai";
 

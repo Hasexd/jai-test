@@ -1,3 +1,19 @@
+Transform :: struct
+{
+	Position: Vector3;
+	Rotation: Vector3;
+	Scale: Vector3;
+}
+
+GetModelMatrix :: (transform: *Transform) -> Matrix4
+{
+	return MakeTranslation(transform.Position)
+		* MakeRotation(Vector3.{ 1.0, 0.0, 0.0}, ToRad(transform.Rotation.x))
+	 	* MakeRotation(Vector3.{ 0.0, 1.0, 0.0}, ToRad(transform.Rotation.y))
+		* MakeRotation(Vector3.{ 0.0, 0.0, 1.0}, ToRad(transform.Rotation.z))
+		* MakeScale(transform.Scale);
+}
+
 
 MakeTranslation :: (v: Vector3) -> Matrix4
 {
@@ -43,6 +59,11 @@ MakeRotation :: (axis: Vector3, radians: float32) -> Matrix4
 	m.coef[2][2] = c + a.z * a.z * t;
 
 	return m;
+}
+
+ToRad :: (degrees: float32) -> float32
+{
+	return degrees * (PI / 180.0);
 }
 
 #import "Math";
