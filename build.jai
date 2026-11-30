@@ -41,7 +41,7 @@ build :: ()
 					print_to_builder(*builder, "EntityComponentSystem :: struct {\n");
 					
 					for components
-						print_to_builder(*builder, "%Array: [..] %;\n", it.name, it.name);
+						print_to_builder(*builder, "%Table: Table(u32, %);\n", it.name, it.name);
 					print_to_builder(*builder, "}\n");
 
 					add_build_string(builder_to_string(*builder), w);

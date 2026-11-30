@@ -91,13 +91,13 @@ main :: () {
 	entity: Entity;
 	EntityInit(*entity, "Player");
 
-	AddComponent(*app.ECS, *entity, Transform);
-	AddComponent(*app.ECS, *entity, Model);
+	AddComponent(*app.ECS, entity.ID, Transform);
+	AddComponent(*app.ECS, entity.ID, Model);
 
-	entityTransform := GetComponent(*app.ECS, *entity, Transform);
+	entityTransform := GetComponent(*app.ECS, entity.ID, Transform);
 	entityTransform.* = Transform.{ Vector3.{0.0, 0.0, 0.0}, Vector3.{0.0, 0.0, 0.0}, Vector3.{1.0, 1.0, 1.0}};
 
-	entityModel := GetComponent(*app.ECS, *entity, Model);
+	entityModel := GetComponent(*app.ECS, entity.ID, Model);
 	ModelInit(entityModel, "gangster.fbx");
 
 	glClearColor(0.0, 0.0, 0.0, 1.0);

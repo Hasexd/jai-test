@@ -1,92 +1,62 @@
 
-AddComponent :: (ecs: *EntityComponentSystem, entity: *Entity, $T: Type)
+AddComponent :: (ecs: *EntityComponentSystem, entityID: u32, $T: Type)
 {
 	#assert is_subclass_of(type_info(T), "IEntityComponent");
 	
-	componentTypeInfo := type_info(T);
+	table := _GetComponentTable(ecs, T);
 
-	if table_contains(*entity.Components, componentTypeInfo)
+	if table_contains(table, entityID)
 	{
-		print("This entity already has a component of this type (%).\n", componentTypeInfo.name);
+		print("This entity (%) already has a '%' component.\n", entityID, type_info(T).name);
 		return;
 	}
 
-	array := _GetComponentArray(ecs, T);
-
-	if !array
-	{
-		print("Failed to retrieve the underlying array of the given type (%) in the ecs.\n", componentTypeInfo.name);
-		return;
-	}
-
-	array_add(array, T.{});
-	table_add(*entity.Components, componentTypeInfo, cast(u32) array.count - 1);
+	table_add(table, entityID, T.{});
 }
 
-GetComponent :: (ecs: *EntityComponentSystem, entity: *Entity, $T: Type) -> *T
+GetComponent :: (ecs: *EntityComponentSystem, entityID: u32, $T: Type) -> *T
 {
 	#assert is_subclass_of(type_info(T), "IEntityComponent");
-
-	componentTypeInfo := type_info(T);
-	index, success := table_find(*entity.Components, componentTypeInfo);
 	
-	if !success
+	table := _GetComponentTable(ecs, T);
+	component := table_find_pointer(table, entityID);
+
+	if !component
 	{
-		print("The entity does not have this component in it's underlying 'Components' table.\n");
+		print("This entity (%) does not have a '%' component.\n", entityID, type_info(T).name);
 		return null;
 	}
-	
-	array := _GetComponentArray(ecs, T);
 
-	return *array.data[index];
+	return component;
 }
 
-HasComponent :: (ecs: *EntityComponentSystem, entity: *Entity, $T: Type) -> bool
+HasComponent :: (ecs: *EntityComponentSystem, entityID: u32, $T: Type) -> bool
 {
 	#assert is_subclass_of(type_info(T), "IEntityComponent");
 
-	componentTypeInfo := type_info(T);
-	index, success := table_find(*entity.Components, componentTypeInfo);
+	table := _GetComponentTable(ecs, T);
+	_, success := table_find(table, entityID);
 
-	if !success
-		return false;
-
-	array := _GetComponentArray(ecs, T);
-
-	if index >= array.count
-	{
-		print("Somehow the entity holds an invalid index to the underlying array of structs for this component (%). Array size: %, index: %. This is a critical error.\n",
-			componentTypeInfo.name, array.count, index);
-		return false;
-	}
-
-	return true;
+	return success;
 }
 
 // In the 'private' functions of this module, we dont assert if T is a subclass of IEntityComponent
 // since these functions should be only called from 'public' functions that already do so
 
-_GetComponentArray :: (ecs: *EntityComponentSystem, $T: Type) -> *[..] T
+_GetComponentTable :: (ecs: *EntityComponentSystem, $T: Type) -> *Table(u32, T)
 {
-	OFFSET :: #run _ComponentArrayOffset(T);
-	#assert OFFSET >= 0 "EntityComponentSystem has no array of this component type.";
+	OFFSET :: #run _ComponentTableOffset(T);
+	#assert OFFSET >= 0 "EntityComponentSystem has no hash table of this component type.\n";
 
-	return cast(*[..] T) (cast(*u8) ecs + OFFSET);
+	return cast(*Table(u32, T)) (cast(*u8) ecs + OFFSET);
 }
 
-_ComponentArrayOffset :: ($T: Type) -> s64
+_ComponentTableOffset :: ($T: Type) -> s64
 {
+	typeTableName := tprint("%Table", type_info(T).name);
 	for type_info(EntityComponentSystem).members
 	{
-		if it.type.type != .ARRAY
-			continue;
-		
-		arrayTypeInfo := cast(*Type_Info_Array) it.type;
-
-		if arrayTypeInfo.array_type != .RESIZABLE
-			continue;
-
-		if arrayTypeInfo.element_type == type_info(T)
+		if it.name == typeTableName
 			return it.offset_in_bytes;
 	}
 
