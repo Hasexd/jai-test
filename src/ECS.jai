@@ -14,6 +14,20 @@ AddComponent :: (ecs: *EntityComponentSystem, entityID: u32, $T: Type)
 	table_add(table, entityID, T.{});
 }
 
+RemoveComponent :: (ecs: *EntityComponentSystem, entityID: u32, $T: Type)
+{
+	#assert is_subclass_of(type_info(T), "IEntityComponent");
+	
+	table := _GetComponentTable(ecs, T);
+	success := table_remove(table, entityID);
+
+	if !success
+	{
+		print("Failed to remove the '%' component from this entity (%). (maybe the entity didn't have such a component?\n)"
+		, type_info(T).name, entityID);
+	}
+}
+
 GetComponent :: (ecs: *EntityComponentSystem, entityID: u32, $T: Type) -> *T
 {
 	#assert is_subclass_of(type_info(T), "IEntityComponent");
