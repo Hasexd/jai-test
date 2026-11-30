@@ -53,7 +53,7 @@ main :: () {
 
 	defer DestroyContext(imGuiContext);
 	defer ImGui_ImplGlfw_Shutdown();
-	
+
 	objectShader: Shader;
 	ShaderInit(*objectShader, "object.vert", "object.frag");
 
@@ -85,9 +85,12 @@ main :: () {
 	deltaTime: float32 = 0.0;
 	fps: u32 = 0;
 	
-	object: Object;
-	object.transform = Transform.{ Vector3.{0.0, 0.0, 0.0}, Vector3.{0.0, 0.0, 0.0}, Vector3.{1.0, 1.0, 1.0}};
-	ModelInit(*object.model, "gangster.fbx");
+	entity: Entity;
+	AddComponent(*app.ECS, *entity, Transform);
+	
+	entityTransform := GetComponent(*app.ECS, *entity, Transform);
+	entityTransform.* = Transform.{ Vector3.{0.0, 0.0, 0.0}, Vector3.{0.0, 0.0, 0.0}, Vector3.{1.0, 1.0, 1.0}};
+	ModelInit(*entity.model, "gangster.fbx");
 
 	glClearColor(0.0, 0.0, 0.0, 1.0);
 	while !glfwWindowShouldClose(app.Window) 
@@ -129,8 +132,8 @@ main :: () {
 		ShaderSetDirLight(*objectShader, *dirLight);
 		ShaderSetMaterial(*objectShader, *defaultMaterial);
 		
-		ShaderSetMat4(*objectShader, "model", GetModelMatrix(*object.transform));
-		ModelDraw(*object.model, *objectShader);
+		ShaderSetMat4(*objectShader, "model", GetModelMatrix(entityTransform));
+		ModelDraw(*entity.model, *objectShader);
 
 		ImGui_ImplGlfw_RenderDrawLists(GetDrawData());
 		glfwSwapBuffers(app.Window);
@@ -257,6 +260,7 @@ App :: struct
 	Height: u32;
 	Window: *GLFWwindow;
 	MainCamera: Camera;
+	ECS: EntityComponentSystem;
 	LastX: float32;
 	LastY: float32;
 	WireframeMode: bool;
@@ -269,6 +273,8 @@ VP :: struct
 	Projection: Matrix4;
 }
 
+#load "ECS.jai";
+
 #import, file "Mesh.jai";
 #import, file "Shader.jai";
 #import, file "Camera.jai";
@@ -277,7 +283,7 @@ VP :: struct
 #import, file "Texture.jai";
 #import, file "Transform.jai";
 #import, file "Model.jai";
-#import, file "Object.jai";
+#import, file "Entity.jai";
 
 #import, file "../libs/glfw/module.jai";
 

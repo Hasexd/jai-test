@@ -1,5 +1,7 @@
 Transform :: struct
 {
+	#as using base: IEntityComponent;
+
 	Position: Vector3;
 	Rotation: Vector3;
 	Scale: Vector3;
@@ -65,5 +67,7 @@ ToRad :: (degrees: float32) -> float32
 {
 	return degrees * (PI / 180.0);
 }
+
+#import, file "IEntityComponent.jai";
 
 #import "Math";

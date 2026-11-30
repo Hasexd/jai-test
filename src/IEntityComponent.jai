@@ -1,0 +1,1 @@
+IEntityComponent :: struct {}
