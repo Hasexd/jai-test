@@ -7,6 +7,8 @@ main :: () {
 	
 	defer glfwTerminate();
 	
+	random_seed(cast,trunc(u64) to_nanoseconds(current_time_monotonic()));
+
 	app: App;
 	app.Width = 1080;
 	app.Height = 720;
@@ -24,6 +26,7 @@ main :: () {
 	glfwMakeContextCurrent(app.Window);
 
 	gl_load(*gl, glfwGetProcAddress.(*void));
+
 
 	glfwSetWindowUserPointer(app.Window, *app);
 	glfwSetFramebufferSizeCallback(app.Window, _FramebufferCallback);
@@ -86,11 +89,16 @@ main :: () {
 	fps: u32 = 0;
 	
 	entity: Entity;
+	EntityInit(*entity, "Player");
+
 	AddComponent(*app.ECS, *entity, Transform);
-	
+	AddComponent(*app.ECS, *entity, Model);
+
 	entityTransform := GetComponent(*app.ECS, *entity, Transform);
 	entityTransform.* = Transform.{ Vector3.{0.0, 0.0, 0.0}, Vector3.{0.0, 0.0, 0.0}, Vector3.{1.0, 1.0, 1.0}};
-	ModelInit(*entity.model, "gangster.fbx");
+
+	entityModel := GetComponent(*app.ECS, *entity, Model);
+	ModelInit(entityModel, "gangster.fbx");
 
 	glClearColor(0.0, 0.0, 0.0, 1.0);
 	while !glfwWindowShouldClose(app.Window) 
@@ -133,7 +141,7 @@ main :: () {
 		ShaderSetMaterial(*objectShader, *defaultMaterial);
 		
 		ShaderSetMat4(*objectShader, "model", GetModelMatrix(entityTransform));
-		ModelDraw(*entity.model, *objectShader);
+		ModelDraw(entityModel, *objectShader);
 
 		ImGui_ImplGlfw_RenderDrawLists(GetDrawData());
 		glfwSwapBuffers(app.Window);
@@ -290,6 +298,7 @@ VP :: struct
 #import "Basic";
 #import "GL";
 #import "Math";
+#import "Random";
 
 #load "imgui_glfw_gl.jai";
 #import "ImGui";

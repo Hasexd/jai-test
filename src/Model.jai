@@ -1,6 +1,8 @@
 
 Model :: struct
 {
+	#as using base: IEntityComponent;
+
 	_meshes: [..] Mesh;
 	_loaded: [..] LoadedTexture;
 
@@ -253,11 +255,11 @@ _FileNameOnly :: (path: string) -> string
 	return result;
 }
 
+#import, file "IEntityComponent.jai";
 #import, file "Mesh.jai";
 #import, file "Shader.jai";
 #import, file "Assimp.jai";
 #import, file "Texture.jai";
-#import, file "Transform.jai";
 
 #import "Basic";
 #import "Math";
