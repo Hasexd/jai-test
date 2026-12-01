@@ -47,7 +47,7 @@ ShaderInit :: (self: *Shader, computeFile: string)
 		glGetProgramInfoLog(self.ID, 512, *length, *infoLog[0]);
 		_PrintShaderError(infoLog, length);
 	}
-	glDeletShader(compute);
+	glDeleteShader(compute);
 }
 
 ShaderUse :: (self: *Shader)

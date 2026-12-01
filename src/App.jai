@@ -52,10 +52,6 @@ AppInit :: (self: *App)
 	glfwGetCursorPos(self.Window, *lastX, *lastY);
 	self.LastX = cast(float32) lastX;
 	self.LastY = cast(float32) lastY;
-	
-	msaaSamples: s32 = 0;
-	glGetIntegerv(GL_MAX_SAMPLES, *msaaSamples);
-	self.Settings.MSAASamples = cast(u32) msaaSamples;
 }
 
 _MouseButtonCallback :: (window: *GLFWwindow, button: s32, action: s32, mods: s32) #c_call

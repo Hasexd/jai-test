@@ -21,7 +21,7 @@ TextureLoad :: (fileName: string, textureType: string) -> Texture, bool
 	glGenTextures(1, *texture.ID);
 	glBindTexture(GL_TEXTURE_2D, texture.ID);
 
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, xx width, xx height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+	glTexImage2D(GL_TEXTURE_2D, 0, _TextureInternalFormat(textureType), xx width, xx height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 	glGenerateMipmap(GL_TEXTURE_2D);
 
 	_TextureSetParameters();
@@ -29,6 +29,20 @@ TextureLoad :: (fileName: string, textureType: string) -> Texture, bool
 	glBindTexture(GL_TEXTURE_2D, 0);
 
 	return texture, true;
+}
+
+TextureAllocate2D :: (texture: *Texture, width: u32, height: u32, internalFormat: s32, format: u32, dataType: u32)
+{
+	glBindTexture(GL_TEXTURE_2D, texture.ID);
+	glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, xx width, xx height, 0, format, dataType, null);
+	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+TextureAllocateMultisample :: (texture: *Texture, width: u32, height: u32, samples: u32, internalFormat: u32)
+{
+	glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, texture.ID);
+	glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, xx samples, internalFormat, xx width, xx height, GL_TRUE);
+	glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
 }
 
 TextureCreateSolid :: (r: u8, g: u8, b: u8, textureType: string) -> Texture
@@ -45,7 +59,7 @@ TextureCreateSolid :: (r: u8, g: u8, b: u8, textureType: string) -> Texture
 	glGenTextures(1, *texture.ID);
 	glBindTexture(GL_TEXTURE_2D, texture.ID);
 
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, *pixel[0]);
+	glTexImage2D(GL_TEXTURE_2D, 0, _TextureInternalFormat(textureType), 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, *pixel[0]);
 
 	_TextureSetParameters();
 
@@ -60,6 +74,12 @@ _TextureSetParameters :: ()
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+}
+
+_TextureInternalFormat :: (textureType: string) -> s32
+{
+	if textureType == "texture_diffuse" || textureType == "texture_emission" return GL_SRGB8_ALPHA8;
+	return GL_RGBA8;
 }
 
 Texture :: struct
