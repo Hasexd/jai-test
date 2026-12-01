@@ -301,13 +301,6 @@ _QueryMaxSamples :: () -> u32
 	return cast(u32) min(maxColor, maxRenderbuffer);
 }
 
-RenderFramebuffer :: struct
-{
-	Framebuffer: u32;
-	Texture: u32;
-	DepthRenderBuffer: u32;
-}
-
 RenderTargets :: struct
 {
 	Framebuffer: u32;
