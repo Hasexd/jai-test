@@ -29,6 +29,27 @@ ShaderInit :: (self: *Shader, vertexFile: string, fragmentFile: string)
 	glDeleteShader(fragment);
 }
 
+ShaderInit :: (self: *Shader, computeFile: string)
+{
+	compute := _CompileShader(computeFile, GL_COMPUTE_SHADER);
+	self.ID = glCreateProgram();
+
+	glAttachShader(self.ID, compute);
+	glLinkProgram(self.ID);
+
+	infoLog: [512] u8;
+	length: u32 = 0;
+	success: s32 = 0;
+	glGetProgramiv(self.ID, GL_LINK_STATUS, *success);
+
+	if !success
+	{
+		glGetProgramInfoLog(self.ID, 512, *length, *infoLog[0]);
+		_PrintShaderError(infoLog, length);
+	}
+	glDeletShader(compute);
+}
+
 ShaderUse :: (self: *Shader)
 {
 	glUseProgram(self.ID);

@@ -47,7 +47,7 @@ main :: () {
 	};
 
 	renderFramebuffers: Table(RenderFramebufferType, RenderFramebuffer);
-	_CreateRenderFramebuffers(*renderFramebuffers, app.Width, app.Height);
+	_CreateRenderFramebuffers(*app, *renderFramebuffers, app.Width, app.Height);
 
 	// sun
 	sunColor := Vector3.{ 1.0, 0.96, 0.88 };
@@ -116,7 +116,7 @@ main :: () {
 		if (lastWidth != cast(u32) viewportDims.x && viewportDims.x != 0.0) ||
 			(lastHeight != cast(u32) viewportDims.y && viewportDims.y != 0.0)
 		{
-			_RecreateRenderFramebuffers(*renderFramebuffers, xx viewportDims.x, xx viewportDims.y);
+			_RecreateRenderFramebuffers(*app, *renderFramebuffers, xx viewportDims.x, xx viewportDims.y);
 			lastWidth = cast(u32) viewportDims.x;
 			lastHeight = cast(u32) viewportDims.y;
 		}
@@ -124,7 +124,7 @@ main :: () {
 		app.HoversMainViewport = IsWindowHovered();
 
 		texRef: ImTextureRef;
-		texRef._TexID = cast(ImTextureID)mainFramebuffer.Texture;
+		texRef._TexID = cast(ImTextureID) mainFramebuffer.Texture;
 		
 		Image(texRef, viewportDims, ImVec2.{0, 1}, ImVec2.{1, 0});
 		End();
@@ -135,7 +135,6 @@ main :: () {
 		Render();
 
 		// render
-
 		glBindFramebuffer(GL_FRAMEBUFFER, mainFramebuffer.Framebuffer);
 
 		glEnable(GL_DEPTH_TEST);
@@ -157,54 +156,72 @@ main :: () {
 	}
 }
 
-_RecreateRenderFramebuffers :: (renderFramebuffers: *Table(RenderFramebufferType, RenderFramebuffer),
+_RecreateRenderFramebuffers :: (app: *App, renderFramebuffers: *Table(RenderFramebufferType, RenderFramebuffer),
 	newWidth: u32, newHeight: u32)
 {
 	mainFramebuffer := table_find_pointer(renderFramebuffers, .MAIN);
 
-	glBindTexture(GL_TEXTURE_2D, mainFramebuffer.Texture);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, newWidth, newHeight, 0, GL_RGB, GL_UNSIGNED_BYTE, null);
-	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, mainFramebuffer.Texture);
+	glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, app.Settings.MSAASamples, GL_RGBA8, newWidth, newHeight, GL_TRUE);
+	glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
 
 	glBindRenderbuffer(GL_RENDERBUFFER, mainFramebuffer.DepthRenderBuffer);
-	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT, newWidth, newHeight);
+	glRenderbufferStorageMultisample(GL_RENDERBUFFER, app.Settings.MSAASamples, GL_DEPTH_COMPONENT24, newWidth, newHeight);
 	glBindRenderbuffer(GL_RENDERBUFFER, 0);
 }
 
-_CreateRenderFramebuffers :: (renderFramebuffers: *Table(RenderFramebufferType, RenderFramebuffer),
+_CreateRenderFramebuffers :: (app: *App, renderFramebuffers: *Table(RenderFramebufferType, RenderFramebuffer),
 	width: u32, height: u32)
 {
-	mainFramebuffer := table_add(renderFramebuffers, .MAIN, RenderFramebuffer.{});
+	table_add(renderFramebuffers, .HDR_MULTISAMPLED, RenderFramebuffer.{});
+	table_add(renderFramebuffers, .RESOLVE, RenderFramebuffer.{});
 
-	glGenFramebuffers(1, *mainFramebuffer.Framebuffer);
-	glBindFramebuffer(GL_FRAMEBUFFER, mainFramebuffer.Framebuffer);
 
-	glGenTextures(1, *mainFramebuffer.Texture);
-	glBindTexture(GL_TEXTURE_2D, mainFramebuffer.Texture);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, null);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-
-	glGenRenderbuffers(1, *mainFramebuffer.DepthRenderBuffer);
-	glBindRenderbuffer(GL_RENDERBUFFER, mainFramebuffer.DepthRenderBuffer);
-	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT, width, height);
-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mainFramebuffer.DepthRenderBuffer);
-
-	glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, mainFramebuffer.Texture, 0);
-
-	drawBuffers := u32.[ GL_COLOR_ATTACHMENT0 ];
-
-	glDrawBuffers(drawBuffers.count, drawBuffers.data);
-
-	if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
+	for renderFramebuffers
 	{
-		print("Something has gone wrong while creating the render framebuffers, exiting.\n");
-		exit(-1);
-	}
+		key, value := it_index, it;
 
-	glBindTexture(GL_TEXTURE_2D, 0);
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+		glGenFramebuffers(1, *value.Framebuffer);
+		glBindFramebuffer(GL_FRAMEBUFFER, value.Framebuffer);
+		glGenTextures(1, value.Texture);
+		glGenRenderbuffers(1, *value.DepthRenderBuffer);
+		glBindRenderbuffer(GL_RENDERBUFFER, value.DepthRenderBuffer);
+
+		if key == .HDR_MULTISAMPLED
+		{
+			glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, value.Texture);
+			glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, app.Settings.MSAASamples, GL_RGBA16F, width, height, GL_TRUE);
+			glRenderbufferStorageMultisample(GL_RENDERBUFFER, app.Settings.MSAASamples, GL_DEPTH_COMPONENT24, width, height);
+		}
+		else
+		{
+			glBindTexture(GL_TEXTURE_2D, value.Texture);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA8, GL_UNSIGNED_BYTE, null);
+			glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+		}
+
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mainFramebuffer.DepthRenderBuffer);
+		glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, mainFramebuffer.Texture, 0);
+
+		drawBuffers := u32.[ GL_COLOR_ATTACHMENT0 ];
+
+		glDrawBuffers(drawBuffers.count, drawBuffers.data);
+
+		if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
+		{
+			print("Something has gone wrong while creating the render framebuffers (%), exiting.\n", 
+				glCheckFramebufferStatus(GL_FRAMEBUFFER));
+			exit(1);
+		}
+		
+		if key == .HDR_MULTISAMPLED
+			glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
+		else
+			glBindTexture(GL_TEXTURE_2D, 0);
+
+		glBindRenderbuffer(GL_RENDERBUFFER, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	}
 }
 
 _UpdateCameraBuffers :: (app: *App, vp: *VP, vpBuffer: u32)
@@ -247,9 +264,8 @@ _UpdateVPBuffer :: (buffer: u32, vp: *VP)
 
 RenderFramebufferType :: enum
 {
-	MAIN;
-	MULTISAMPLE;
-	HDR;
+	HDR_MULTISAMPLED;
+	RESOLVE;
 }
 
 RenderFramebuffer :: struct
