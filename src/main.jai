@@ -92,8 +92,6 @@ main :: () {
 	entityModel := GetComponent(*app.ECS, entity.ID, Model);
 	ModelInit(entityModel, "gangster.fbx");
 
-	glClearColor(0.0, 0.0, 0.0, 1.0);
-
 	lastWidth := app.Width;
 	lastHeight := app.Height;
 	while !glfwWindowShouldClose(app.Window) 
@@ -115,59 +113,17 @@ main :: () {
 		
 		_UpdateCameraBuffers(*app, *vp, vpBuffer);
 		
-		// ui
+		// draw ui
 		ImGui_ImplGlfw_NewFrame(app.Window);
 		NewFrame();
 
 		DockSpaceOverViewport(0, GetMainViewport());
 		
-		PushStyleVar(.WindowPadding, ImVec2.{0, 0});
-		Begin("Viewport");
-		PopStyleVar();
+		_DrawImGui(*app, *renderTargets, *sampleOptions, *lastWidth, *lastHeight);
 		
-		viewportDims := GetContentRegionAvail();
-
-		if (lastWidth != cast(u32) viewportDims.x && viewportDims.x != 0.0) ||
-			(lastHeight != cast(u32) viewportDims.y && viewportDims.y != 0.0)
-		{
-			_ResizeRenderTargets(*renderTargets, xx viewportDims.x, xx viewportDims.y, app.Settings.MSAASamples);
-			lastWidth = cast(u32) viewportDims.x;
-			lastHeight = cast(u32) viewportDims.y;
-		}
-		
-		app.HoversMainViewport = IsWindowHovered();
-
-		texRef: ImTextureRef;
-		texRef._TexID = cast(ImTextureID) renderTargets.Output.ID;
-		
-		Image(texRef, viewportDims, ImVec2.{0, 1}, ImVec2.{1, 0});
-		End();
-
-		Begin("Graphics settings");
-
-		if BeginCombo("MSAA", temp_c_string(tprint("%x", app.Settings.MSAASamples)))
-		{
-			for sampleOptions
-			{
-				selected := it == app.Settings.MSAASamples;
-
-				if Selectable(temp_c_string(tprint("%x", it)), selected)
-				{
-					app.Settings.MSAASamples = it;
-					_ResizeRenderTargets(*renderTargets, lastWidth, lastHeight, it);
-				}
-
-				if selected
-					SetItemDefaultFocus();
-			}
-			EndCombo();
-		}
-
-		End();
-
 		Render();
 
-		// render
+		// render to hdr texture
 		glBindFramebuffer(GL_FRAMEBUFFER, renderTargets.Framebuffer);
 
 		glEnable(GL_DEPTH_TEST);
@@ -195,10 +151,58 @@ main :: () {
 
 		glDispatchCompute((lastWidth + 15) / 16, (lastHeight + 15) / 16, 1);
 		glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT);
-
+		
+		// final stuff
 		ImGui_ImplGlfw_RenderDrawLists(GetDrawData());
 		glfwSwapBuffers(app.Window);
 	}
+}
+
+_DrawImGui :: (app: *App, renderTargets: *RenderTargets, sampleOptions: *[..] u32, lastWidth: *u32, lastHeight: *u32)
+{
+	PushStyleVar(.WindowPadding, ImVec2.{0, 0});
+	Begin("Viewport");
+	PopStyleVar();
+		
+	viewportDims := GetContentRegionAvail();
+
+	if (lastWidth.* != cast(u32) viewportDims.x && viewportDims.x != 0.0) ||
+		(lastHeight.* != cast(u32) viewportDims.y && viewportDims.y != 0.0)
+	{
+		_ResizeRenderTargets(renderTargets, xx viewportDims.x, xx viewportDims.y, app.Settings.MSAASamples);
+		lastWidth.* = cast(u32) viewportDims.x;
+		lastHeight.* = cast(u32) viewportDims.y;
+	}
+		
+	app.HoversMainViewport = IsWindowHovered();
+
+	texRef: ImTextureRef;
+	texRef._TexID = cast(ImTextureID) renderTargets.Output.ID;
+		
+	Image(texRef, viewportDims, ImVec2.{0, 1}, ImVec2.{1, 0});
+	End();
+
+	Begin("Graphics settings");
+
+	if BeginCombo("MSAA", temp_c_string(tprint("%x", app.Settings.MSAASamples)))
+	{
+		for sampleOptions.*
+		{
+			selected := it == app.Settings.MSAASamples;
+
+			if Selectable(temp_c_string(tprint("%x", it)), selected)
+			{
+				app.Settings.MSAASamples = it;
+				_ResizeRenderTargets(renderTargets, lastWidth.*, lastHeight.*, it);
+			}
+
+			if selected
+				SetItemDefaultFocus();
+		}
+		EndCombo();
+	}
+
+	End();
 }
 
 _AllocateRenderTargets :: (rt: *RenderTargets, width: u32, height: u32, samples: u32)
