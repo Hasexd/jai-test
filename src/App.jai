@@ -10,6 +10,7 @@ App :: struct
 	LastY: float32;
 	WireframeMode: bool;
 	CursorDisabled: bool;
+	HoversMainViewport: bool;
 }
 
 AppInit :: (self: *App)
@@ -37,17 +38,23 @@ AppInit :: (self: *App)
 	glfwSetMouseButtonCallback(self.Window, _MouseButtonCallback);
 
 	glViewport(0, 0, self.Width, self.Height);
-	glfwSetInputMode(self.Window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);	
+	glfwSetInputMode(self.Window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+
+	CameraInit(*self.MainCamera, Vector3.{ 0.0, 0.0, 3.0 });
+	
+	lastX, lastY: float64;
+	glfwGetCursorPos(self.Window, *lastX, *lastY);
+	self.LastX = cast(float32) lastX;
+	self.LastY = cast(float32) lastY;
 }
 
 _MouseButtonCallback :: (window: *GLFWwindow, button: s32, action: s32, mods: s32) #c_call
 {
 	io := GetIO();
-
-	if io.WantCaptureMouse
-		return;
-
 	app := cast(*App) glfwGetWindowUserPointer(window);
+
+	if io.WantCaptureMouse && !app.HoversMainViewport
+		return;
 
 	if button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS
 	{

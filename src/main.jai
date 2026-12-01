@@ -13,13 +13,16 @@ main :: () {
 	AppInit(*app);
 	defer glfwDestroyWindow(app.Window);
 
-	glEnable(GL_DEPTH_TEST);
-	glEnable(GL_STENCIL_TEST);
 
 	// imgui setup
-	imGuiContext := CreateContext();
 	
+	imGuiContext := CreateContext();
+
+	imGuiIniFile := tprint("%/../imgui.ini", #filepath);
+	LoadIniSettingsFromDisk(to_c_string(imGuiIniFile));
+
 	imGuiIO := GetIO();
+	imGuiIO.IniFilename = null;
 	imGuiIO.ConfigFlags_ |= .DockingEnable;
 
 	imGuiStyle := GetStyle();
@@ -31,12 +34,11 @@ main :: () {
 	ImGui_ImplGlfw_Init(app.Window, true);
 
 	defer DestroyContext(imGuiContext);
+	defer SaveIniSettingsToDisk(to_c_string(imGuiIniFile));
 	defer ImGui_ImplGlfw_Shutdown();
 
 	objectShader: Shader;
 	ShaderInit(*objectShader, "object.vert", "object.frag");
-
-	CameraInit(*app.MainCamera, Vector3.{ 0.0, 0.0, 3.0 });
 
 	vpBuffer := _CreateVPBuffer(0);
 	vp := VP.{
@@ -44,10 +46,8 @@ main :: () {
 		CameraGetProjectionMatrix(*app.MainCamera, cast(float32) app.Width / cast(float32) app.Height)
 	};
 
-	lastX, lastY: float64;
-	glfwGetCursorPos(app.Window, *lastX, *lastY);
-	app.LastX = cast(float32) lastX;
-	app.LastY = cast(float32) lastY;
+	renderFramebuffers: Table(RenderFramebufferType, RenderFramebuffer);
+	_CreateRenderFramebuffers(*renderFramebuffers, app.Width, app.Height);
 
 	// sun
 	sunColor := Vector3.{ 1.0, 0.96, 0.88 };
@@ -77,6 +77,9 @@ main :: () {
 	ModelInit(entityModel, "gangster.fbx");
 
 	glClearColor(0.0, 0.0, 0.0, 1.0);
+
+	lastWidth := app.Width;
+	lastHeight := app.Height;
 	while !glfwWindowShouldClose(app.Window) 
 	{
 		now = glfwGetTime();
@@ -96,19 +99,44 @@ main :: () {
 		
 		_UpdateCameraBuffers(*app, *vp, vpBuffer);
 
+		if (lastWidth != app.Width && app.Width != 0) || (lastHeight != app.Height && app.Height != 0)
+		{
+
+			_RecreateRenderFramebuffers(*renderFramebuffers, app.Width, app.Height);
+			lastWidth = app.Width;
+			lastHeight = app.Height;
+		}
+
 		// ui
 
 		ImGui_ImplGlfw_NewFrame(app.Window);
 		NewFrame();
 
-		DockSpaceOverViewport(0, GetMainViewport(), .PassthruCentralNode);
+		DockSpaceOverViewport(0, GetMainViewport());
+		
+		mainFramebuffer := table_find_pointer(*renderFramebuffers, .MAIN);
 
-		ShowDemoWindow();
-	
+		PushStyleVar(.WindowPadding, ImVec2.{0, 0});
+		Begin("Viewport");
+		PopStyleVar();
+		
+		app.HoversMainViewport = IsWindowHovered();
+		viewportDims := GetContentRegionAvail();
+
+		texRef: ImTextureRef;
+		texRef._TexID = cast(ImTextureID)mainFramebuffer.Texture;
+		
+		Image(texRef, viewportDims, ImVec2.{0, 1}, ImVec2.{1, 0});
+		End();
+
 		Render();
 
 		// render
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, mainFramebuffer.Framebuffer);
+
+		glEnable(GL_DEPTH_TEST);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 		ShaderUse(*objectShader);
 		ShaderSetMat4(*objectShader, "model", Matrix4_Identity);
@@ -119,11 +147,61 @@ main :: () {
 		ShaderSetMat4(*objectShader, "model", GetModelMatrix(entityTransform));
 		ModelDraw(entityModel, *objectShader);
 
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
 		ImGui_ImplGlfw_RenderDrawLists(GetDrawData());
 		glfwSwapBuffers(app.Window);
-
-		reset_temporary_storage();
 	}
+}
+
+_RecreateRenderFramebuffers :: (renderFramebuffers: *Table(RenderFramebufferType, RenderFramebuffer),
+	newWidth: u32, newHeight: u32)
+{
+	mainFramebuffer := table_find_pointer(renderFramebuffers, .MAIN);
+
+	glBindTexture(GL_TEXTURE_2D, mainFramebuffer.Texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, newWidth, newHeight, 0, GL_RGB, GL_UNSIGNED_BYTE, null);
+	glBindTexture(GL_TEXTURE_2D, 0);
+
+	glBindRenderbuffer(GL_RENDERBUFFER, mainFramebuffer.DepthRenderBuffer);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT, newWidth, newHeight);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+}
+
+_CreateRenderFramebuffers :: (renderFramebuffers: *Table(RenderFramebufferType, RenderFramebuffer),
+	width: u32, height: u32)
+{
+	mainFramebuffer := table_add(renderFramebuffers, .MAIN, RenderFramebuffer.{});
+
+	glGenFramebuffers(1, *mainFramebuffer.Framebuffer);
+	glBindFramebuffer(GL_FRAMEBUFFER, mainFramebuffer.Framebuffer);
+
+	glGenTextures(1, *mainFramebuffer.Texture);
+	glBindTexture(GL_TEXTURE_2D, mainFramebuffer.Texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, null);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+
+	glGenRenderbuffers(1, *mainFramebuffer.DepthRenderBuffer);
+	glBindRenderbuffer(GL_RENDERBUFFER, mainFramebuffer.DepthRenderBuffer);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT, width, height);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mainFramebuffer.DepthRenderBuffer);
+
+	glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, mainFramebuffer.Texture, 0);
+
+	drawBuffers := u32.[ GL_COLOR_ATTACHMENT0 ];
+
+	glDrawBuffers(drawBuffers.count, drawBuffers.data);
+
+	if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
+	{
+		print("Something has gone wrong while creating the render framebuffers, exiting.\n");
+		exit(-1);
+	}
+
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
 }
 
 _UpdateCameraBuffers :: (app: *App, vp: *VP, vpBuffer: u32)
@@ -164,6 +242,20 @@ _UpdateVPBuffer :: (buffer: u32, vp: *VP)
 	glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, size_of(VP), *transposedVP);
 }
 
+RenderFramebufferType :: enum
+{
+	MAIN;
+	MULTISAMPLE;
+	HDR;
+}
+
+RenderFramebuffer :: struct
+{
+	Framebuffer: u32;
+	Texture: u32;
+	DepthRenderBuffer: u32;
+}
+
 VP :: struct
 {
 	View: Matrix4;
@@ -188,5 +280,6 @@ VP :: struct
 #import "GL";
 #import "Math";
 #import "Random";
-
 #import "ImGui";
+#import "Hash_Table";
+#import "String";
