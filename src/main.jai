@@ -98,17 +98,8 @@ main :: () {
 		if glfwGetKey(app.Window, GLFW_KEY_D) == GLFW_PRESS CameraProcessKeyboard(*app.MainCamera, .RIGHT, deltaTime);
 		
 		_UpdateCameraBuffers(*app, *vp, vpBuffer);
-
-		if (lastWidth != app.Width && app.Width != 0) || (lastHeight != app.Height && app.Height != 0)
-		{
-
-			_RecreateRenderFramebuffers(*renderFramebuffers, app.Width, app.Height);
-			lastWidth = app.Width;
-			lastHeight = app.Height;
-		}
-
+		
 		// ui
-
 		ImGui_ImplGlfw_NewFrame(app.Window);
 		NewFrame();
 
@@ -120,13 +111,25 @@ main :: () {
 		Begin("Viewport");
 		PopStyleVar();
 		
-		app.HoversMainViewport = IsWindowHovered();
 		viewportDims := GetContentRegionAvail();
+
+		if (lastWidth != cast(u32) viewportDims.x && viewportDims.x != 0.0) ||
+			(lastHeight != cast(u32) viewportDims.y && viewportDims.y != 0.0)
+		{
+			_RecreateRenderFramebuffers(*renderFramebuffers, xx viewportDims.x, xx viewportDims.y);
+			lastWidth = cast(u32) viewportDims.x;
+			lastHeight = cast(u32) viewportDims.y;
+		}
+		
+		app.HoversMainViewport = IsWindowHovered();
 
 		texRef: ImTextureRef;
 		texRef._TexID = cast(ImTextureID)mainFramebuffer.Texture;
 		
 		Image(texRef, viewportDims, ImVec2.{0, 1}, ImVec2.{1, 0});
+		End();
+
+		Begin("Graphics settings");
 		End();
 
 		Render();
@@ -276,10 +279,11 @@ VP :: struct
 #import, file "Model.jai";
 #import, file "Entity.jai";
 
+#import,dir "../libs/ImGui";
+
 #import "Basic";
 #import "GL";
 #import "Math";
 #import "Random";
-#import "ImGui";
 #import "Hash_Table";
 #import "String";

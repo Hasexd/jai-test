@@ -10,6 +10,8 @@ build :: ()
 		return;
 	}
 
+	make_directory_if_it_does_not_exist(tprint("%/.exe", #filepath));
+	
 	targetOptions := get_build_options(w);
 	targetOptions.output_executable_name = "program";
 	targetOptions.output_path = ".exe";
@@ -19,6 +21,9 @@ build :: ()
 	compiler_begin_intercept(w);
 	add_build_file(tprint("%/src/main.jai", #filepath), w);
 	
+	copy_file(tprint("%/libs/assimp/assimp-vc145-mt.dll", #filepath), tprint("%/.exe/assimp-vc145-mt.dll", #filepath));
+	copy_file(tprint("%/libs/ImGui/windows/ImGui.dll", #filepath), tprint("%/.exe/ImGui.dll", #filepath));
+
 	components: [..]Type_Info_Struct;
 	generated := false;
 	while true
@@ -94,3 +99,5 @@ _IsChildOfComponentInterface :: (type: *Type_Info_Struct) -> bool
 #import "Basic";
 #import "Compiler";
 #import "String";
+#import "File";
+#import "File_Utilities";

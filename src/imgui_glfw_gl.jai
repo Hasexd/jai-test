@@ -27,7 +27,7 @@
 // (e.g. skip your camera movement while they are true).
 
 #import "Basic";
-ImGui :: #import "ImGui";
+ImGui :: #import, dir "../libs/ImGui";
 #import "Math";
 #import "GL";
 
